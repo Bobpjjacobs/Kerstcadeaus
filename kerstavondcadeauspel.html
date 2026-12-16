@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Kerstavondcadeauspel</title>
+<title>Kerstcadeauspel</title>
 <style>
   :root { color-scheme: dark; --gold:#f3cf79; --cream:#fff7e6; --green:#245c42; --red:#b94b4b; }
   * { box-sizing: border-box; }
@@ -51,6 +51,13 @@
   .remove-person { border:0; border-radius:50%; padding:0; width:23px; height:23px; line-height:23px; text-align:center; background:#a94343; color:white; font:700 .9rem system-ui; cursor:pointer; }
   .remove-person:hover:not(:disabled) { background:#d35c5c; transform:scale(1.08); }
   .remove-person:disabled { opacity:.35; cursor:not-allowed; }
+  .settings { margin-top:22px; border-top:1px solid #ffffff20; padding-top:18px; }
+  .settings h2 { color:var(--gold); font-size:1.05rem; text-align:center; font-weight:normal; margin:0 0 14px; }
+  .setting { display:grid; grid-template-columns:1fr 3.5rem; gap:4px 12px; align-items:center; margin-bottom:14px; font:.88rem system-ui; color:#e2eee4; }
+  .setting .setting-label { grid-column:1 / -1; }
+  .setting input[type=range] { width:100%; accent-color:var(--gold); }
+  .setting output { text-align:right; color:var(--gold); font-weight:700; }
+  .setting-note { text-align:center; color:#a9c1b2; font:.82rem/1.5 system-ui; margin:4px 0 0; }
   .footer { text-align:center; color:#91a99a; font: .78rem system-ui; margin:20px 0 0; }
   .hidden { display:none !important; }
   @media (prefers-reduced-motion: reduce) { * { transition:none !important; } }
@@ -60,13 +67,13 @@
 <main class="wrap">
   <header>
     <div class="eyebrow">Het jaarlijkse spel</div>
-    <h1>🎄 Kerstavondcadeauspel 🎁</h1>
+    <h1>🎄 Kerstcadeauspel 🎁</h1>
     <div class="ornament">✦ ❄ ✦ ❄ ✦</div>
     <div class="subtitle">Wie mag pakken, uitpakken… of juist terugleggen?</div>
   </header>
 
   <section class="panel">
-    <div class="roundline" id="round">Speelronde 1 • Klaar voor kerstavond</div>
+    <div class="roundline" id="round">Speelronde 1 • Klaar voor Tweede Kerstdag?</div>
     <div class="announcement" id="announcement">Druk op start om het spel te beginnen.</div>
     <div class="turn">
       <div class="person" id="person">🎅</div>
@@ -81,20 +88,38 @@
       <h2>De deelnemers</h2>
       <div class="names" id="names"></div>
     </div>
+    <div class="settings">
+      <h2>Instellingen</h2>
+      <label class="setting" for="boosterInput">
+        <span class="setting-label">Uitpakbooster (startwaarde, groeit mee met de rondes)</span>
+        <input type="range" id="boosterInput" min="0" max="5" step="0.05" value="1">
+        <output id="boosterOut" for="boosterInput">1</output>
+      </label>
+      <label class="setting" for="probInput">
+        <span class="setting-label">Kans op positieve events</span>
+        <input type="range" id="probInput" min="0" max="100" step="1" value="65">
+        <output id="probOut" for="probInput">65%</output>
+      </label>
+      <p class="setting-note" id="settingsInfo"></p>
+    </div>
   </section>
-  <div class="footer">Fijne kerstavond • Veel plezier met uitpakken! ✨</div>
+  <div class="footer">Fijne kerst • Veel plezier met uitpakken! ✨</div>
 </main>
 <script>
 (() => {
-  const POS_PROB = 0.6;
+  const POS_PROB = 0.65;
   const NEG_PROB = 1 - POS_PROB;
-  const UNPACK_BOOSTER = 1;
+  const BOOSTER_GROWTH = 1.25;   // factor per stap
+  const BOOSTER_EVERY = 10;      // om de zoveel rondes
+  const NEUTRAL_WEIGHT = 0.2;
+  let posProb = POS_PROB;
+  let baseBooster = 1;           // startwaarde, instelbaar op de pagina
 
   const participants = [
     { name: "Jan", pos_prob: POS_PROB, neg_prob: NEG_PROB },
     { name: "Marianne", pos_prob: POS_PROB, neg_prob: NEG_PROB },
     { name: "Bob", pos_prob: POS_PROB, neg_prob: NEG_PROB },
-    { name: "Guus", pos_prob: POS_PROB / 2, neg_prob: 1 - POS_PROB / 2 },
+    { name: "Guus", pos_prob: POS_PROB, neg_prob: NEG_PROB },
     { name: "Thara", pos_prob: POS_PROB, neg_prob: NEG_PROB },
     { name: "Tessa", pos_prob: POS_PROB, neg_prob: NEG_PROB }
   ];
@@ -106,19 +131,21 @@
       "mag een cadeau van de eigen stapel uitpakken",
       "mag het grootste cadeau vanonder de kerstboom pakken (ongeacht van wie dat is)",
       "mag het kleinste cadeau van de eigen stapel uitpakken",
-      "mag een cadeau pakken voor",
+      "mag een cadeau pakken voor ",
       "wijst iemand aan die zijn/haar cadeau uitpakt",
       "mag een willekeurig cadeau vanonder de kerstboom pakken",
       "mag twee cadeaus van zijn/haar eigen stapel uitpakken in plaats van één",
       "mag een cadeau van zijn/haar eigen stapel uitpakken en daarna nog een cadeau vanonder de kerstboom pakken",
+      "mag een cadeau pakken voor zijn/haar partner"
     ],
-    weights: [1, 1*UNPACK_BOOSTER, 1*UNPACK_BOOSTER, 0.5, 1*UNPACK_BOOSTER, 1, 1*UNPACK_BOOSTER, 1, 0.5*UNPACK_BOOSTER, 0.5*UNPACK_BOOSTER],
-    extra_name: [false,false,false,false,false,true,false,false,false,false],
+    weights: [1, 1, 1, 0.5, 1, 1, 1, 1, 0.5, 0.5, 1],
+    boosted: [false, true, true, false, true, false, true, false, true, true, false],
+    extra_name: [false,false,false,false,false,true,false,false,false,false,false],
     person_probs: participants.map(p => p.pos_prob)
   };
   const negative = {
     type: "negative", actions: [
-      "mag een cadeau terugleggen van",
+      "mag een cadeau terugleggen van ",
       "mag een cadeau terugleggen van iemand naar keuze",
       "moet een cadeau terugleggen",
       "moet het grootste cadeau van de eigen stapel afleggen",
@@ -135,16 +162,18 @@
       "doet een gok wie zijn/haar cadeaus heeft gekocht",
       "vraagt of iemand nog iets te eten/drinken wil",
       'vraagt of "Last Christmas" van WHAM nog één keer gedraaid mag worden',
-      "bedankt",
+      "bedankt ",
       "klaagt over het weer",
-      ": als je een cadeau hebt dat ook voor iemand anders is, geef het aan hem/haar",
+      "Als je een cadeau hebt dat ook voor iemand anders is, geef het aan hem/haar",
       "schat hoeveel cadeaus er onder de kerstboom liggen.",
       "moet vijf seconden als kerstman praten", 
       "moet uitleggen waarom zijn/haar huidige cadeau absoluut het beste cadeau is",
-      "moet zijn/haar partner kussen"
+      "moet zijn/haar partner kussen",
+      "hoort Guus' maag al knorren",
+      "voorspelt wat er in één van zijn/haar cadeautjes verpakt zit"
     ],
-    weights: [3,1,1,1,1,0.2,1,1,1,1,1],
-    extra_name: [false,false,false,false,true,false,false,false,false,false,false],
+    weights: [3,1,1,1,1,0.2,1,1,1,1,1,1,1],
+    extra_name: [false,false,false,false,true,false,false,false,false,false,false,false,false],
     person_probs: participants.map(p => p.neg_prob)
   };
 
@@ -178,6 +207,32 @@
     }
   });
 
+  const fmt = n => n.toLocaleString("nl-NL", { maximumFractionDigits: 2 });
+
+  // Uitpakbooster: startwaarde x 1,25 voor elke volle 10 rondes (ronde 10 = x1,25, ronde 20 = x1,5625, ...)
+  function currentBooster() {
+    return baseBooster * Math.pow(BOOSTER_GROWTH, Math.floor(round / BOOSTER_EVERY));
+  }
+
+  function weightsFor(type) {
+    if (!type.boosted) return type.weights;
+    const booster = currentBooster();
+    return type.weights.map((w, i) => type.boosted[i] ? w * booster : w);
+  }
+
+  function updateSettingsInfo() {
+    const total = 1 + NEUTRAL_WEIGHT;
+    $("settingsInfo").textContent =
+      `Uitpakbooster nu: ×${fmt(currentBooster())} (ronde ${round}). ` +
+      `Kans per beurt: positief ${Math.round(posProb / total * 100)}%, ` +
+      `negatief ${Math.round((1 - posProb) / total * 100)}%, ` +
+      `neutraal ${Math.round(NEUTRAL_WEIGHT / total * 100)}%.`;
+  }
+
+  function applyPosProb() {
+    participants.forEach(p => { p.pos_prob = posProb; p.neg_prob = 1 - posProb; });
+  }
+
   function weightedChoice(items, weights) {
     const total = weights.reduce((a,b) => a+b, 0);
     let r = Math.random() * total;
@@ -192,7 +247,7 @@
   function chooseActionType(person) {
     return weightedChoice(
       [positive, negative, neutral],
-      [person.pos_prob, person.neg_prob, 0.2]
+      [person.pos_prob, person.neg_prob, NEUTRAL_WEIGHT]
     );
   }
 
@@ -225,13 +280,14 @@
       $("announcement").textContent = `Dit is speelronde ${round}`;
     }
     $("round").textContent = `Speelronde ${round} • Beurt ${participantIndex+1} van ${participants.length}`;
+    updateSettingsInfo();
     $("person").textContent = person.name;
     $("action").textContent = "Het rad draait…";
     $("action").className = "action neutral";
 
     await sleep(1000);
     const type = chooseActionType(person);
-    const actionIndex = weightedChoice(type.actions.map((_,i)=>i), type.weights);
+    const actionIndex = weightedChoice(type.actions.map((_,i)=>i), weightsFor(type));
 
     await spinAction(type, person.name);
 
@@ -276,6 +332,21 @@
     await playTurn();
   });
 
+  $("boosterInput").addEventListener("input", e => {
+    baseBooster = Number(e.target.value);
+    $("boosterOut").textContent = fmt(baseBooster);
+    updateSettingsInfo();
+  });
+
+  $("probInput").addEventListener("input", e => {
+    posProb = Number(e.target.value) / 100;
+    $("probOut").textContent = `${e.target.value}%`;
+    applyPosProb();
+    updateSettingsInfo();
+  });
+
+  updateSettingsInfo();
+
   $("reset").addEventListener("click", () => {
     if (busy) return;
     round = 1;
@@ -291,6 +362,7 @@
     nextButton.textContent = "Start het spel";
     nextButton.disabled = false;
     renderParticipants();
+    updateSettingsInfo();
   });
 })();
 </script>
