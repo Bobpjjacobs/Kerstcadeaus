@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kerstavondcadeauspel</title>
+<style>
+  :root { color-scheme: dark; --gold:#f3cf79; --cream:#fff7e6; --green:#245c42; --red:#b94b4b; }
+  * { box-sizing: border-box; }
+  body {
+    margin:0; min-height:100vh; color:var(--cream);
+    font-family: Georgia, "Times New Roman", serif;
+    background: radial-gradient(ellipse at top, #24533d 0%, #102d25 48%, #091b19 100%);
+    display:flex; justify-content:center; padding:28px 16px 48px;
+  }
+  .wrap { width:min(760px,100%); }
+  header { text-align:center; margin:8px 0 24px; }
+  .eyebrow { color:var(--gold); letter-spacing:.22em; text-transform:uppercase; font:600  .75rem system-ui; }
+  h1 { margin:8px 0; color:var(--gold); font-size:clamp(2rem,7vw,3.4rem); text-shadow:0 3px 18px #0008; }
+  .subtitle { color:#d9e6d8; font: .98rem system-ui; }
+  .ornament { color:#e7c56e; letter-spacing:.55em; font-size:1.1rem; margin:12px 0; }
+  .panel {
+    background:linear-gradient(145deg,#173b30f2,#102b25f2);
+    border:1px solid #d5b66b88; border-radius:22px; padding:clamp(20px,5vw,34px);
+    box-shadow:0 20px 60px #0006, inset 0 1px #ffffff12;
+  }
+  .roundline { text-align:center; color:var(--gold); font:600 .95rem system-ui; letter-spacing:.06em; }
+  .announcement { min-height:32px; text-align:center; color:#b8d5c2; font: .9rem system-ui; margin:8px 0 20px; }
+  .turn { text-align:center; padding:22px 12px 26px; border-radius:16px; background:#071d19a8; border:1px solid #ffffff15; }
+  .person { color:var(--gold); font-size:clamp(1.7rem,6vw,2.4rem); margin-bottom:16px; }
+  .action { font:600 clamp(1.1rem,3.6vw,1.55rem)/1.5 system-ui; min-height:72px; display:flex; align-items:center; justify-content:center; }
+  .action.positive { color:#79d69b; }
+  .action.negative { color:#ff8585; }
+  .action.neutral { color:#f3d77e; }
+  .affected { color:#fff; font-weight:700; }
+  .again { color:#ffb5a8; font-size:.9em; }
+  .controls { display:flex; gap:12px; justify-content:center; flex-wrap:wrap; margin-top:24px; }
+  button {
+    appearance:none; border:0; border-radius:999px; padding:14px 24px; cursor:pointer;
+    font:700 1rem system-ui; transition:transform .15s,filter .15s;
+  }
+  button:hover:not(:disabled) { transform:translateY(-2px); filter:brightness(1.08); }
+  button:disabled { opacity:.55; cursor:wait; }
+  .primary { background:linear-gradient(135deg,#f5d98e,#d7ad52); color:#1b2c20; box-shadow:0 5px 18px #0004; }
+  .secondary { background:#ffffff12; border:1px solid #ffffff35; color:var(--cream); }
+  .hint { text-align:center; color:#a9c1b2; font: .82rem system-ui; margin-top:14px; min-height:20px; }
+  .participants { margin-top:22px; border-top:1px solid #ffffff20; padding-top:18px; }
+  .participants h2 { color:var(--gold); font-size:1.05rem; text-align:center; font-weight:normal; }
+  .names { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; }
+  .chip { display:inline-flex; align-items:center; gap:8px; border:1px solid #ffffff25; background:#ffffff0b; border-radius:99px; padding:6px 7px 6px 12px; font: .85rem system-ui; color:#e2eee4; }
+  .remove-person { border:0; border-radius:50%; padding:0; width:23px; height:23px; line-height:23px; text-align:center; background:#a94343; color:white; font:700 .9rem system-ui; cursor:pointer; }
+  .remove-person:hover:not(:disabled) { background:#d35c5c; transform:scale(1.08); }
+  .remove-person:disabled { opacity:.35; cursor:not-allowed; }
+  .footer { text-align:center; color:#91a99a; font: .78rem system-ui; margin:20px 0 0; }
+  .hidden { display:none !important; }
+  @media (prefers-reduced-motion: reduce) { * { transition:none !important; } }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header>
+    <div class="eyebrow">Het jaarlijkse spel</div>
+    <h1>🎄 Kerstavondcadeauspel 🎁</h1>
+    <div class="ornament">✦ ❄ ✦ ❄ ✦</div>
+    <div class="subtitle">Wie mag pakken, uitpakken… of juist terugleggen?</div>
+  </header>
+
+  <section class="panel">
+    <div class="roundline" id="round">Speelronde 1 • Klaar voor kerstavond</div>
+    <div class="announcement" id="announcement">Druk op start om het spel te beginnen.</div>
+    <div class="turn">
+      <div class="person" id="person">🎅</div>
+      <div class="action neutral" id="action">De kerstman heeft de dobbelstenen klaar…</div>
+    </div>
+    <div class="controls">
+      <button class="primary" id="next">Start het spel</button>
+      <button class="secondary" id="reset">Opnieuw beginnen</button>
+    </div>
+    <div class="hint" id="hint">Na iedere beurt druk je op de knop voor de volgende deelnemer.</div>
+    <div class="participants">
+      <h2>De deelnemers</h2>
+      <div class="names" id="names"></div>
+    </div>
+  </section>
+  <div class="footer">Fijne kerstavond • Veel plezier met uitpakken! ✨</div>
+</main>
+<script>
+(() => {
+  const POS_PROB = 0.6;
+  const NEG_PROB = 1 - POS_PROB;
+  const UNPACK_BOOSTER = 1;
+
+  const participants = [
+    { name: "Jan", pos_prob: POS_PROB, neg_prob: NEG_PROB },
+    { name: "Marianne", pos_prob: POS_PROB, neg_prob: NEG_PROB },
+    { name: "Bob", pos_prob: POS_PROB, neg_prob: NEG_PROB },
+    { name: "Guus", pos_prob: POS_PROB / 2, neg_prob: 1 - POS_PROB / 2 },
+    { name: "Thara", pos_prob: POS_PROB, neg_prob: NEG_PROB },
+    { name: "Tessa", pos_prob: POS_PROB, neg_prob: NEG_PROB }
+  ];
+
+  const positive = {
+    type: "positive", actions: [
+      "mag een cadeau voor hem/haar vanonder de kerstboom pakken",
+      "mag een cadeau voor hem/haar vanonder de kerstboom pakken én uitpakken",
+      "mag een cadeau van de eigen stapel uitpakken",
+      "mag het grootste cadeau vanonder de kerstboom pakken (ongeacht van wie dat is)",
+      "mag het kleinste cadeau van de eigen stapel uitpakken",
+      "mag een cadeau pakken voor",
+      "wijst iemand aan die zijn/haar cadeau uitpakt",
+      "mag een willekeurig cadeau vanonder de kerstboom pakken",
+      "mag twee cadeaus van zijn/haar eigen stapel uitpakken in plaats van één",
+      "mag een cadeau van zijn/haar eigen stapel uitpakken en daarna nog een cadeau vanonder de kerstboom pakken",
+    ],
+    weights: [1, 1*UNPACK_BOOSTER, 1*UNPACK_BOOSTER, 0.5, 1*UNPACK_BOOSTER, 1, 1*UNPACK_BOOSTER, 1, 0.5*UNPACK_BOOSTER, 0.5*UNPACK_BOOSTER],
+    extra_name: [false,false,false,false,false,true,false,false,false,false],
+    person_probs: participants.map(p => p.pos_prob)
+  };
+  const negative = {
+    type: "negative", actions: [
+      "mag een cadeau terugleggen van",
+      "mag een cadeau terugleggen van iemand naar keuze",
+      "moet een cadeau terugleggen",
+      "moet het grootste cadeau van de eigen stapel afleggen",
+      "moet naar de kerstboom lopen en een cadeau terugleggen",
+      "vraagt degene met het grootste cadeau op schoot deze terug te leggen"
+    ],
+    weights: [3,1,1,1,1,1],
+    extra_name: [true,false,false,false,false,false],
+    person_probs: participants.map(p => p.neg_prob)
+  };
+  const neutral = {
+    type: "neutral", actions: [
+      "doet deze ronde even niets",
+      "doet een gok wie zijn/haar cadeaus heeft gekocht",
+      "vraagt of iemand nog iets te eten/drinken wil",
+      'vraagt of "Last Christmas" van WHAM nog één keer gedraaid mag worden',
+      "bedankt",
+      "klaagt over het weer",
+      ": als je een cadeau hebt dat ook voor iemand anders is, geef het aan hem/haar",
+      "schat hoeveel cadeaus er onder de kerstboom liggen.",
+      "moet vijf seconden als kerstman praten", 
+      "moet uitleggen waarom zijn/haar huidige cadeau absoluut het beste cadeau is",
+      "moet zijn/haar partner kussen"
+    ],
+    weights: [3,1,1,1,1,0.2,1,1,1,1,1],
+    extra_name: [false,false,false,false,true,false,false,false,false,false,false],
+    person_probs: participants.map(p => p.neg_prob)
+  };
+
+  const $ = id => document.getElementById(id);
+  const nextButton = $("next");
+  let round = 1;
+  let participantIndex = 0;
+  let guusTakenCounter = 1;
+  let busy = false;
+  let started = false;
+
+  function renderParticipants() {
+    $("names").innerHTML = participants.map((p, index) =>
+      `<span class="chip"><span>${p.name}</span><button class="remove-person" type="button" data-index="${index}" aria-label="Verwijder ${p.name}" title="Verwijder ${p.name}" ${participants.length === 1 || busy ? "disabled" : ""}>×</button></span>`
+    ).join("");
+  }
+  renderParticipants();
+
+  $("names").addEventListener("click", event => {
+    const button = event.target.closest(".remove-person");
+    if (!button || busy || participants.length <= 1) return;
+    const index = Number(button.dataset.index);
+    const removed = participants[index];
+    participants.splice(index, 1);
+    if (index < participantIndex) participantIndex--;
+    if (participantIndex >= participants.length) participantIndex = 0;
+    $("announcement").textContent = `${removed.name} is uit het spel verwijderd.`;
+    renderParticipants();
+    if (started) {
+      $("round").textContent = `Speelronde ${round} • Volgende beurt ${participantIndex+1} van ${participants.length}`;
+    }
+  });
+
+  function weightedChoice(items, weights) {
+    const total = weights.reduce((a,b) => a+b, 0);
+    let r = Math.random() * total;
+    for (let i=0; i<items.length; i++) {
+      r -= weights[i];
+      if (r < 0) return items[i];
+    }
+    return items[items.length-1];
+  }
+  const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+  function chooseActionType(person) {
+    return weightedChoice(
+      [positive, negative, neutral],
+      [person.pos_prob, person.neg_prob, 0.2]
+    );
+  }
+
+  async function spinAction(type, personName) {
+    const max = Math.max(...type.actions.map(a => a.length));
+    for (let i=0; i<20; i++) {
+      $("action").textContent = type.actions[Math.floor(Math.random()*type.actions.length)];
+      $("action").className = `action ${type.type}`;
+      await sleep(50);
+    }
+  }
+
+  async function spinPerson(type) {
+    for (let i=0; i<20; i++) {
+      if (!participants.length) return;
+      $("action").innerHTML = `${$("action").textContent} <span class="affected">${participants[Math.floor(Math.random()*participants.length)].name}</span>`;
+      await sleep(200);
+    }
+  }
+
+  async function playTurn() {
+    if (busy) return;
+    busy = true;
+    nextButton.disabled = true;
+    const person = participants[participantIndex];
+
+    if (round % 10 === 9) {
+      $("announcement").textContent = `Guus zegt: "Wat duurt dit lang, dit is al de ${round}e ronde"`;
+    } else {
+      $("announcement").textContent = `Dit is speelronde ${round}`;
+    }
+    $("round").textContent = `Speelronde ${round} • Beurt ${participantIndex+1} van ${participants.length}`;
+    $("person").textContent = person.name;
+    $("action").textContent = "Het rad draait…";
+    $("action").className = "action neutral";
+
+    await sleep(1000);
+    const type = chooseActionType(person);
+    const actionIndex = weightedChoice(type.actions.map((_,i)=>i), type.weights);
+
+    await spinAction(type, person.name);
+
+    let result = type.actions[actionIndex];
+    let affectedPerson = null;
+    if (type.extra_name[actionIndex]) {
+      type.person_probs = participants.map(p => type.type === "positive" ? p.pos_prob : p.neg_prob);
+      affectedPerson = weightedChoice(participants, type.person_probs);
+      $("action").textContent = result;
+      await spinPerson(type);
+      let suffix = "";
+      if (type === negative && actionIndex === 0 && affectedPerson.name === "Guus" && guusTakenCounter > 1) {
+        suffix = ' <span class="again">(alweer)</span>';
+      }
+      $("action").innerHTML = `${result} <span class="affected">${affectedPerson.name}</span>${suffix}`;
+    } else {
+      $("action").textContent = result;
+    }
+
+    if (type === negative && actionIndex === 0 && affectedPerson && affectedPerson.name === "Guus") {
+      guusTakenCounter += 1;
+    }
+
+    $("action").className = `action ${type.type}`;
+    $("hint").textContent = "Druk op ‘Volgende beurt’ om verder te gaan.";
+    nextButton.textContent = "Volgende beurt";
+    nextButton.disabled = false;
+    busy = false;
+  }
+
+  nextButton.addEventListener("click", async () => {
+    if (!started) {
+      started = true;
+      nextButton.textContent = "Volgende beurt";
+    } else {
+      participantIndex++;
+      if (participantIndex >= participants.length) {
+        participantIndex = 0;
+        round++;
+      }
+    }
+    await playTurn();
+  });
+
+  $("reset").addEventListener("click", () => {
+    if (busy) return;
+    round = 1;
+    participantIndex = 0;
+    guusTakenCounter = 1;
+    started = false;
+    $("round").textContent = "Speelronde 1 • Klaar voor kerstavond";
+    $("announcement").textContent = "Druk op start om het spel te beginnen.";
+    $("person").textContent = "🎅";
+    $("action").textContent = "De kerstman heeft de dobbelstenen klaar…";
+    $("action").className = "action neutral";
+    $("hint").textContent = "Na iedere beurt druk je op de knop voor de volgende deelnemer.";
+    nextButton.textContent = "Start het spel";
+    nextButton.disabled = false;
+    renderParticipants();
+  });
+})();
+</script>
+</body>
+</html>
